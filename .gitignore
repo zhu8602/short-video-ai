@@ -1,0 +1,60 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.python-version
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments and copied local runtimes
+.venv/
+venv/
+env/
+Python/
+Homebrew/
+创建新的/
+用/
+\#/
+
+# Local configuration
+.env
+.env.*
+!.env.example
+
+# macOS and editor files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Runtime data and generated artifacts
+logs/
+outputs/
+work/
+nas_input/
+data/analyzed/
+data/input/*
+!data/input/.gitkeep
+data/qianchuan/*
+!data/qianchuan/.gitkeep
+
+# Media and model/cache artifacts
+*.mp4
+*.mov
+*.m4v
+*.avi
+*.mkv
+*.wav
+*.mp3
+*.pt
+*.onnx
+*.safetensors
+*.gguf
+
+# Docker local volumes
+docker/open-webui/
+docker/metabase/
+docker/pg_data/

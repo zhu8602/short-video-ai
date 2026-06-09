@@ -1,0 +1,77 @@
+import os
+
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _load_dotenv(path):
+    if not os.path.exists(path):
+        return
+
+    with open(path, "r", encoding="utf-8") as file:
+        for raw_line in file:
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            key = key.strip()
+            value = value.strip().strip('"').strip("'")
+            os.environ.setdefault(key, value)
+
+
+_load_dotenv(os.path.join(PROJECT_ROOT, ".env"))
+
+
+def _env(name, default):
+    return os.environ.get(name, default)
+
+
+def _path_env(name, default):
+    return os.path.abspath(os.path.expanduser(_env(name, default)))
+
+
+class Settings:
+    """Global config with environment-variable overrides."""
+
+    PROJECT_ROOT = PROJECT_ROOT
+
+    DB_HOST = _env("DB_HOST", "localhost")
+    DB_PORT = int(_env("DB_PORT", "5432"))
+    DB_NAME = _env("DB_NAME", "short_video_analysis")
+    DB_USER = _env("DB_USER", "postgres")
+    DB_PASSWORD = _env("DB_PASSWORD", "123456")
+
+    @property
+    def DATABASE_URL(self):
+        explicit_url = os.environ.get("DATABASE_URL")
+        if explicit_url:
+            return explicit_url
+        pwd = f":{self.DB_PASSWORD}" if self.DB_PASSWORD else ""
+        return f"postgresql://{self.DB_USER}{pwd}@{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"
+
+    OLLAMA_HOST = _env("OLLAMA_HOST", "http://localhost:11434")
+    MODEL_SCRIPT_GEN = _env("MODEL_SCRIPT_GEN", "qwen3.6:latest")
+    MODEL_VISION = _env("MODEL_VISION", "qwen3-vl:32b-instruct-q4_K_M")
+    MODEL_EMBEDDING = _env("MODEL_EMBEDDING", "qwen3-embedding:8b")
+    WHISPER_MODEL = _env("WHISPER_MODEL", "medium")
+
+    NAS_MOUNT_PATH = _path_env("NAS_MOUNT_PATH", "~/Desktop/sc/")
+    QIANCHUAN_INPUT_DIR = _path_env(
+        "QIANCHUAN_INPUT_DIR",
+        os.path.join(PROJECT_ROOT, "data", "qianchuan"),
+    )
+    ANALYZED_VIDEO_DIR = _path_env(
+        "ANALYZED_VIDEO_DIR",
+        os.path.join(PROJECT_ROOT, "data", "analyzed"),
+    )
+    LOG_DIR = _path_env("LOG_DIR", os.path.join(PROJECT_ROOT, "logs"))
+
+    FFMPEG_BIN = _env("FFMPEG_BIN", "/opt/homebrew/bin/ffmpeg")
+    FFPROBE_BIN = _env("FFPROBE_BIN", "/opt/homebrew/bin/ffprobe")
+    WHISPER_CLI_BIN = _env("WHISPER_CLI_BIN", "/opt/homebrew/bin/whisper-cli")
+
+    OPEN_WEBUI_URL = _env("OPEN_WEBUI_URL", "http://localhost:3000")
+    METABASE_URL = _env("METABASE_URL", "http://localhost:3001")
+
+
+settings = Settings()

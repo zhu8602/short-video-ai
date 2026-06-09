@@ -1,0 +1,112 @@
+name: short-video-ai
+
+x-app-env: &app-env
+  DB_HOST: ${DB_HOST:-db}
+  DB_PORT: ${DB_PORT:-5432}
+  DB_NAME: ${DB_NAME:-short_video_analysis}
+  DB_USER: ${DB_USER:-postgres}
+  DB_PASSWORD: ${DB_PASSWORD:-change-me}
+  OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
+  MODEL_SCRIPT_GEN: ${MODEL_SCRIPT_GEN:-qwen3.6:latest}
+  MODEL_VISION: ${MODEL_VISION:-qwen3-vl:32b-instruct-q4_K_M}
+  MODEL_EMBEDDING: ${MODEL_EMBEDDING:-qwen3-embedding:8b}
+  WHISPER_MODEL: ${WHISPER_MODEL:-medium}
+  NAS_MOUNT_PATH: ${NAS_MOUNT_PATH:-/data/input}
+  QIANCHUAN_INPUT_DIR: ${QIANCHUAN_INPUT_DIR:-/app/data/qianchuan}
+  ANALYZED_VIDEO_DIR: ${ANALYZED_VIDEO_DIR:-/app/data/analyzed}
+  LOG_DIR: ${LOG_DIR:-/app/logs}
+  FFMPEG_BIN: ${FFMPEG_BIN:-/usr/bin/ffmpeg}
+  FFPROBE_BIN: ${FFPROBE_BIN:-/usr/bin/ffprobe}
+  WHISPER_CLI_BIN: ${WHISPER_CLI_BIN:-/usr/local/bin/whisper}
+
+x-app-volumes: &app-volumes
+  - ./data/input:/data/input
+  - ./data/qianchuan:/app/data/qianchuan
+  - analyzed-data:/app/data/analyzed
+  - app-logs:/app/logs
+
+services:
+  db:
+    image: postgres:16
+    container_name: short-video-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-short_video_analysis}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-change-me}
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-short_video_analysis}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    image: short-video-ai:local
+    container_name: short-video-api
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+    command: >
+      sh -c "python scripts/init_db.py &&
+             python scripts/start_api.py --host 0.0.0.0 --port 9000"
+    ports:
+      - "${API_PORT:-9000}:9000"
+    volumes: *app-volumes
+    depends_on:
+      db:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  worker:
+    build: .
+    image: short-video-ai:local
+    profiles: ["tools"]
+    environment:
+      <<: *app-env
+    command: ["python", "scripts/run_pipeline.py", "--help"]
+    volumes: *app-volumes
+    depends_on:
+      db:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: short-video-webui
+    profiles: ["ui"]
+    restart: unless-stopped
+    ports:
+      - "3000:8080"
+    environment:
+      OLLAMA_BASE_URL: ${OLLAMA_HOST:-http://host.docker.internal:11434}
+      DATABASE_URL: sqlite:///data/webui.db
+      AUDIT_LOG_STORAGE_PATH: /app/backend/data
+    volumes:
+      - ./docker/open-webui:/app/backend/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  metabase:
+    image: metabase/metabase:latest
+    container_name: short-video-metabase
+    profiles: ["ui"]
+    restart: unless-stopped
+    ports:
+      - "3001:3000"
+    environment:
+      MB_DB_TYPE: h2
+      MB_DB_FILE: /metabase-data/metabase.db
+    volumes:
+      - ./docker/metabase:/metabase-data
+
+volumes:
+  postgres-data:
+  analyzed-data:
+  app-logs:

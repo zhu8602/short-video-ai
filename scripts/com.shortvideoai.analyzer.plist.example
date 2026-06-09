@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.shortvideoai.analyzer</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/absolute/path/to/repo/.venv/bin/python</string>
+        <string>scripts/run_pipeline.py</string>
+        <string>--input-dir</string>
+        <string>/absolute/path/to/input</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/absolute/path/to/repo</string>
+
+    <key>StartInterval</key>
+    <integer>3600</integer>
+
+    <key>StandardOutPath</key>
+    <string>/absolute/path/to/repo/logs/analyze_stdout.log</string>
+    <key>StandardErrorPath</key>
+    <string>/absolute/path/to/repo/logs/analyze_stderr.log</string>
+
+    <key>RunAtLoad</key>
+    <true/>
+</dict>
+</plist>
