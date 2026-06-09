@@ -1,9 +1,9 @@
-name: short-video-ai
+name: ${COMPOSE_PROJECT_NAME:-short-video-ai-dev}
 
 x-app-env: &app-env
   DB_HOST: ${DB_HOST:-db}
   DB_PORT: ${DB_PORT:-5432}
-  DB_NAME: ${DB_NAME:-short_video_analysis}
+  DB_NAME: ${DB_NAME:-short_video_ai_dev}
   DB_USER: ${DB_USER:-postgres}
   DB_PASSWORD: ${DB_PASSWORD:-change-me}
   OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
@@ -28,18 +28,17 @@ x-app-volumes: &app-volumes
 services:
   db:
     image: postgres:16
-    container_name: short-video-db
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${DB_NAME:-short_video_analysis}
+      POSTGRES_DB: ${DB_NAME:-short_video_ai_dev}
       POSTGRES_USER: ${DB_USER:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-change-me}
     ports:
-      - "${POSTGRES_HOST_PORT:-5432}:5432"
+      - "${POSTGRES_HOST_PORT:-15432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-short_video_analysis}"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-short_video_ai_dev}"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -47,7 +46,6 @@ services:
   api:
     build: .
     image: short-video-ai:local
-    container_name: short-video-api
     restart: unless-stopped
     environment:
       <<: *app-env
@@ -79,7 +77,6 @@ services:
 
   open-webui:
     image: ghcr.io/open-webui/open-webui:main
-    container_name: short-video-webui
     profiles: ["ui"]
     restart: unless-stopped
     ports:
@@ -95,7 +92,6 @@ services:
 
   metabase:
     image: metabase/metabase:latest
-    container_name: short-video-metabase
     profiles: ["ui"]
     restart: unless-stopped
     ports:

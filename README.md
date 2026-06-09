@@ -16,6 +16,8 @@ cp .env.example .env
 docker compose up -d db api
 ```
 
+默认本地开发库是 `short_video_ai_dev`，宿主机映射端口是 `15432`，避免和本机 PostgreSQL 的 `5432` 冲突。数据库分库策略见 `docs/DATABASES.md`。
+
 把素材视频放到 `data/input/`，然后运行解析：
 
 ```bash

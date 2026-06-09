@@ -28,6 +28,8 @@
 
 - Python 版本：3.11。
 - PostgreSQL 在 Docker Compose 中提供，服务名为 `db`。
+- 本地开发数据库名为 `short_video_ai_dev`，测试/生产按 `docs/DATABASES.md` 分库。
+- Docker Compose 用 `COMPOSE_PROJECT_NAME` 同步隔离容器、网络和 volume。
 - API 服务通过 Compose 暴露 `9000` 端口。
 - worker 通过 Compose 运行解析、导入和脚本生成命令。
 - Ollama 不打入镜像，默认使用宿主机 `http://host.docker.internal:11434`。
@@ -39,6 +41,7 @@
 - 等用户提供 GitHub 空仓库 URL 后，再绑定远端并推送 `main`。
 - 在 Docker Desktop 可用且网络允许的情况下，执行 `docker compose build api worker` 验证镜像构建。
 - 后续实测 `docker compose up -d db api`、`/health` 和 worker 解析命令。
+- 已推送 GitHub 后，数据库分库改动需要新增提交并推送到 `origin/main` 或走 PR。
 - 如 Open WebUI 继续异常，先验证 FastAPI 独立返回，再排查 Tool 地址和模型参数。
 
 ## 下一步计划

@@ -69,7 +69,7 @@ Open WebUI Tool
 | 音频转录 | Whisper medium | 本地转录，原文保留 |
 | 转录清洗 | `services/transcript_cleaner.py` | 简繁转换、领域纠错、中文标点恢复 |
 | 视觉业务理解 | `qwen3-vl:32b-instruct-q4_K_M` | 解析阶段唯一业务理解模型 |
-| 数据库 | PostgreSQL | Docker Compose 服务名 `db`，数据库名 `short_video_analysis` |
+| 数据库 | PostgreSQL | Docker Compose 服务名 `db`，本地开发库名 `short_video_ai_dev` |
 | 本地 API | FastAPI | 默认端口 `9000` |
 | Open WebUI | Tool 只读调用 FastAPI | Open WebUI 只查已解析数据，不触发视频解析 |
 | 容器编排 | Docker Compose | `db`、`api`、`worker`，可选 `open-webui`、`metabase` profile |
@@ -207,3 +207,13 @@ docker compose run --rm worker python scripts/run_pipeline.py --input-dir /data/
 ```
 
 镜像不包含视频素材、分析产物、数据库数据、Ollama 模型或 Whisper 缓存；这些内容通过 volume、宿主机服务或首次运行时缓存提供。
+
+数据库分库规则：
+
+```text
+dev  -> short_video_ai_dev
+test -> short_video_ai_test
+prod -> short_video_ai_prod
+```
+
+本地 Compose 同时用 `COMPOSE_PROJECT_NAME` 隔离容器、网络和 volume，详见 `docs/DATABASES.md`。

@@ -37,7 +37,7 @@ class Settings:
 
     DB_HOST = _env("DB_HOST", "localhost")
     DB_PORT = int(_env("DB_PORT", "5432"))
-    DB_NAME = _env("DB_NAME", "short_video_analysis")
+    DB_NAME = _env("DB_NAME", "short_video_ai_dev")
     DB_USER = _env("DB_USER", "postgres")
     DB_PASSWORD = _env("DB_PASSWORD", "123456")
 

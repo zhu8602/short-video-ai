@@ -63,3 +63,11 @@
 **原因**：当前目标是让其他人拉取源码后能复现环境，并建立主线/分支协同；远端 GitHub URL 后续再绑定。
 
 **影响**：虚拟环境、日志、视频、模型和分析产物不进仓库；Ollama 默认作为宿主机外部服务，通过 `host.docker.internal` 访问。
+
+## 2026-06-09：数据库按环境分库，Compose 项目名同步隔离
+
+**决策**：本地开发默认使用 `short_video_ai_dev`，测试使用 `short_video_ai_test`，生产使用 `short_video_ai_prod`；Docker Compose 同时通过 `COMPOSE_PROJECT_NAME` 隔离容器、网络和 volume。
+
+**原因**：多人协作和分支测试不能共用同一个数据库或 volume；仅改 `DB_NAME` 不足以隔离 Docker named volume。
+
+**影响**：`.env` 必须同时配置 `COMPOSE_PROJECT_NAME` 与 `DB_NAME`。本机 PostgreSQL 已占用 `5432` 时，默认宿主机端口使用 `15432`。
