@@ -1,5 +1,3 @@
-name: short-video-ai
-
 x-app-env: &app-env
   DB_HOST: ${DB_HOST:-db}
   DB_PORT: ${DB_PORT:-5432}
@@ -9,7 +7,7 @@ x-app-env: &app-env
   OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
   MODEL_SCRIPT_GEN: ${MODEL_SCRIPT_GEN:-qwen3.6:latest}
   MODEL_VISION: ${MODEL_VISION:-qwen3-vl:32b-instruct-q4_K_M}
-  MODEL_EMBEDDING: ${MODEL_EMBEDDING:-qwen3-embedding:8b}
+  MODEL_EMBEDDING: ${MODEL_EMBEDDING:-bge-m3}
   WHISPER_MODEL: ${WHISPER_MODEL:-medium}
   NAS_MOUNT_PATH: ${NAS_MOUNT_PATH:-/data/input}
   QIANCHUAN_INPUT_DIR: ${QIANCHUAN_INPUT_DIR:-/app/data/qianchuan}
@@ -27,8 +25,8 @@ x-app-volumes: &app-volumes
 
 services:
   db:
-    image: postgres:16
-    container_name: short-video-db
+    image: pgvector/pgvector:pg16
+    container_name: ${COMPOSE_PROJECT_NAME:-short-video-ai}-db
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:-short_video_analysis}
@@ -47,7 +45,7 @@ services:
   api:
     build: .
     image: short-video-ai:local
-    container_name: short-video-api
+    container_name: ${COMPOSE_PROJECT_NAME:-short-video-ai}-api
     restart: unless-stopped
     environment:
       <<: *app-env
@@ -78,8 +76,9 @@ services:
       - "host.docker.internal:host-gateway"
 
   open-webui:
+    # Use CPU-only image to avoid NVIDIA/CUDA dependencies
     image: ghcr.io/open-webui/open-webui:main
-    container_name: short-video-webui
+    container_name: ${COMPOSE_PROJECT_NAME:-short-video-ai}-webui
     profiles: ["ui"]
     restart: unless-stopped
     ports:
@@ -95,7 +94,7 @@ services:
 
   metabase:
     image: metabase/metabase:latest
-    container_name: short-video-metabase
+    container_name: ${COMPOSE_PROJECT_NAME:-short-video-ai}-metabase
     profiles: ["ui"]
     restart: unless-stopped
     ports:
