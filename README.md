@@ -56,6 +56,68 @@ ollama pull qwen3-embedding:8b
 docker compose run --rm worker python scripts/init_db.py
 ```
 
+同步千川投放账户和视频运营指标：
+
+```bash
+docker compose run --rm worker python scripts/sync_qianchuan_api.py --mode shop-advertisers
+docker compose run --rm worker python scripts/sync_qianchuan_api.py --mode all --start-date 2026-05-01 --end-date 2026-06-01
+docker compose run --rm worker python scripts/sync_qianchuan_api.py --mode material-metrics --advertiser-id 1744002440663055 --start-date 2025-08-01 --end-date 2025-09-30
+```
+
+一键扫描本地视频、同步指定日期千川指标、按素材名映射并导出评分：
+
+```bash
+docker compose run --rm worker python scripts/run_qianchuan_video_scoring.py \
+  --advertiser-id 1744002440663055 \
+  --start-date 2026-05-01 \
+  --end-date 2026-06-01 \
+  --input-dir /data/input \
+  --export-dir /app/data/qianchuan \
+  --top 100
+```
+
+也可以自动探测最近有效窗口：
+
+```bash
+docker compose run --rm worker python scripts/run_qianchuan_video_scoring.py \
+  --advertiser-id 1744002440663055 \
+  --auto-latest-window \
+  --input-dir /data/input \
+  --export-dir /app/data/qianchuan \
+  --top 100
+```
+
+映射规则：本地视频文件名必须和千川后台“素材名”完整一致才会自动 `matched`，例如 `3月5日F椰蓉面包03.mp4` 对 `3月5日F椰蓉面包03.mp4`。不一致、相似、多版本、括号编号不同的候选都会进入 `candidates.csv` 人工确认。
+
+补齐千川素材名，并导出候选给人工批量确认：
+
+```bash
+docker compose run --rm worker python scripts/sync_qianchuan_api.py --mode material-names --advertiser-id 1744002440663055 --start-date 2025-08-01 --end-date 2025-09-30
+docker compose run --rm worker python scripts/import_qianchuan_material_names.py --input /app/data/qianchuan/material_names.csv
+docker compose run --rm worker python scripts/match_qianchuan_videos.py --advertiser-id 1744002440663055 --start-date 2025-08-01 --end-date 2025-09-30 --export-candidates /app/data/qianchuan/candidates.csv
+docker compose run --rm worker python scripts/match_qianchuan_videos.py --import-confirmed /app/data/qianchuan/candidates.csv
+```
+
+同步千川素材评估标签，并生成模型学习对照样本：
+
+```bash
+docker compose run --rm worker python scripts/sync_qianchuan_api.py --mode material-assessments --advertiser-id 1744002440663055
+docker compose run --rm worker python scripts/build_qianchuan_learning_samples.py --advertiser-id 1744002440663055 --start-date 2025-08-01 --end-date 2025-09-30
+docker compose run --rm worker python scripts/export_qianchuan_ranking.py --top 100
+```
+
+只扫描本地/NAS 视频文件名，并按千川运营质量排序：
+
+```bash
+docker compose run --rm worker python scripts/scan_local_video_names.py --input-dir /data/input
+docker compose run --rm worker python scripts/match_qianchuan_videos.py --dry-run
+docker compose run --rm worker python scripts/match_qianchuan_videos.py --apply
+docker compose run --rm worker python scripts/build_qianchuan_ranking.py --start-date 2026-05-01 --end-date 2026-06-01
+docker compose run --rm worker python scripts/export_qianchuan_ranking.py --top 100
+```
+
+千川 ROI 驱动 NAS 优先解析方案见 `docs/QIANCHUAN_ROI_NAS_PRIORITY.md`。
+
 解析视频：
 
 ```bash

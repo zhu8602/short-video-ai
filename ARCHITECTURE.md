@@ -69,6 +69,8 @@ Open WebUI Tool
 | 音频转录 | Whisper medium | 本地转录，原文保留 |
 | 转录清洗 | `services/transcript_cleaner.py` | 简繁转换、领域纠错、中文标点恢复 |
 | 视觉业务理解 | `qwen3-vl:32b-instruct-q4_K_M` | 解析阶段唯一业务理解模型 |
+| 千川运营数据 | `scripts/sync_qianchuan_api.py` | 通过千川全域推广报表同步视频素材名、素材 ID、消耗、成交、ROI |
+| NAS 优先级排序 | `scripts/build_qianchuan_ranking.py` | 按 ROI、GMV、订单规模和可信度生成 `operation_score` |
 | 数据库 | PostgreSQL | Docker Compose 服务名 `db`，本地开发库名 `short_video_ai_dev` |
 | 本地 API | FastAPI | 默认端口 `9000` |
 | Open WebUI | Tool 只读调用 FastAPI | Open WebUI 只查已解析数据，不触发视频解析 |
@@ -85,7 +87,13 @@ Open WebUI Tool
 - `video_ocr_results`：PaddleOCR 识别结果和结构化块。
 - `video_transcripts`：Whisper 原文、清洗文本、清洗元信息。
 - `video_multimodal_analysis`：qwen-vl 输出的产品、类目、卖点、人群、脚本结构等；失败时保留 `raw_response_json` 作为诊断记录。
-- `qianchuan_data`：千川投放数据，后续用于效果闭环。
+- `qianchuan_data`：旧千川投放数据兼容表。
+- `qianchuan_accounts`：千川账户和店铺关联投放账户。
+- `qianchuan_materials`：千川视频素材 ID、视频名、归一化视频名。
+- `qianchuan_video_metrics_daily`：按天保存视频素材维度消耗、展现、点击、成交、GMV 和 ROI。
+- `qianchuan_video_links`：本地/NAS 视频文件名与千川素材的匹配关系。
+- `qianchuan_video_performance`：统计窗口内的运营聚合、`operation_score` 和 A/B/C 优先级。
+- `qianchuan_sync_runs`：千川同步任务状态、参数、结果和错误原因。
 - `product_info`：产品信息。
 - `generated_scripts`：生成脚本记录。
 - `embedding_cache`：保留表结构，第一版暂不写 pgvector。
@@ -143,6 +151,33 @@ http://host.docker.internal:9000
 http://192.168.1.140:9000
 ```
 
+### 4. 千川 ROI 驱动 NAS 优先解析
+
+千川链路先不解析视频内容，只用本地/NAS 文件名和千川视频素材名做保守匹配：
+
+```text
+shop_id
+  -> 店铺关联 adv_id 列表
+  -> 千川全域推广报表字段校验
+  -> 视频素材维度运营指标入库
+  -> 扫描 /data/input 文件名
+  -> qianchuan_video_links 自动匹配
+  -> qianchuan_video_performance 生成运营质量分
+  -> A/B 档优先进入后续视频解析
+```
+
+排序不再只看单日 ROAS，而是使用 `operation_score`：
+
+```text
+35% ROI 得分
++ 25% GMV/成交金额得分
++ 20% 数据可信度得分
++ 15% 订单/转化规模得分
++ 5% 点击/展现规模得分
+```
+
+低样本会被惩罚：`high` 可信度乘 `1.00`，`medium` 乘 `0.75`，`low` 乘 `0.45`。完整说明见 `docs/QIANCHUAN_ROI_NAS_PRIORITY.md`。
+
 ## FastAPI 接口
 
 主要接口：
@@ -154,6 +189,11 @@ http://192.168.1.140:9000
 - `GET /hot-videos`：按品类返回高潜视频摘要，主要给 Open WebUI Tool 使用。
 - `GET /video/{video_id}`：查询单条视频详情。
 - `GET /scripts`：查询生成脚本记录。
+- `GET /qianchuan/status`：查询本地视频、千川素材、匹配、指标和排序统计。
+- `GET /qianchuan/ranking`：按 `operation_score` 查询 NAS/本地视频运营排名；支持 `advertiser_id`、`start_date`、`end_date`、`source_dir`、`seen_after` 过滤。
+- `GET /qianchuan/pending-links`：查询需要人工确认的候选匹配。
+- `GET /qianchuan/unmatched`：查询未匹配的本地视频和千川素材。
+- `GET /video/{video_id}/qianchuan-performance`：查询单条本地视频的千川表现。
 
 ## 性能策略
 

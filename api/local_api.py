@@ -3,7 +3,7 @@
 """FastAPI service for exposing local short-video analysis data to Open WebUI."""
 import os
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, or_
+from sqlalchemy import desc, func, or_, select
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -20,6 +20,12 @@ from models.db import (
     GeneratedScript,
     ProductInfo,
     QianchuanData,
+    QianchuanMaterial,
+    QianchuanMaterialAssessment,
+    QianchuanVideoLink,
+    QianchuanVideoLearningSample,
+    QianchuanVideoMetricDaily,
+    QianchuanVideoPerformance,
     SessionLocal,
     Video,
     VideoContent,
@@ -51,6 +57,8 @@ def to_jsonable(value: Any) -> Any:
     if isinstance(value, Decimal):
         return float(value)
     if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, date):
         return value.isoformat()
     if isinstance(value, list):
         return [to_jsonable(item) for item in value]
@@ -216,6 +224,96 @@ def query_library_status() -> dict:
         db.close()
 
 
+def qianchuan_performance_to_dict(row: QianchuanVideoPerformance, rank: int | None = None) -> dict:
+    scoring_detail = row.scoring_detail_json or {}
+    component_scores = scoring_detail.get("component_scores", {}) if isinstance(scoring_detail, dict) else {}
+    item = {
+        "video_id": row.video_id,
+        "file_name": row.file_name,
+        "advertiser_id": row.advertiser_id,
+        "qianchuan_video_key": row.qianchuan_video_key,
+        "date_start": to_jsonable(row.date_start),
+        "date_end": to_jsonable(row.date_end),
+        "total_spend": to_jsonable(row.total_spend),
+        "total_impressions": row.total_impressions,
+        "total_clicks": row.total_clicks,
+        "avg_ctr": to_jsonable(row.avg_ctr),
+        "total_conversions": row.total_conversions,
+        "avg_cvr": to_jsonable(row.avg_cvr),
+        "avg_roas": to_jsonable(row.avg_roas),
+        "max_roas": to_jsonable(row.max_roas),
+        "total_orders": row.total_orders,
+        "total_pay_amount": to_jsonable(row.total_pay_amount),
+        "total_basic_spend": to_jsonable(row.total_basic_spend),
+        "total_play_count": row.total_play_count,
+        "total_finish_count": row.total_finish_count,
+        "avg_3s_play_rate": to_jsonable(row.avg_3s_play_rate),
+        "avg_finish_rate": to_jsonable(row.avg_finish_rate),
+        "avg_watch_duration": to_jsonable(row.avg_watch_duration),
+        "content_signal_score": component_scores.get("content_signal_score"),
+        "business_score": component_scores.get("business_score"),
+        "confidence_score": component_scores.get("confidence_score"),
+        "quality_label_score": component_scores.get("quality_label_score"),
+        "quality_label": scoring_detail.get("quality_label") if isinstance(scoring_detail, dict) else None,
+        "risk_excluded": scoring_detail.get("risk_excluded") if isinstance(scoring_detail, dict) else None,
+        "metric_coverage": row.metric_coverage,
+        "raw_operation_score": to_jsonable(row.raw_operation_score),
+        "score_calibration_multiplier": to_jsonable(row.score_calibration_multiplier),
+        "operation_score": to_jsonable(row.operation_score),
+        "priority_band": row.priority_band,
+        "sort_score": to_jsonable(row.sort_score),
+        "data_confidence": row.data_confidence,
+        "scoring_detail_json": row.scoring_detail_json or {},
+        "updated_at": to_jsonable(row.updated_at),
+    }
+    if rank is not None:
+        item["rank"] = rank
+    return item
+
+
+def qianchuan_link_to_dict(row: QianchuanVideoLink) -> dict:
+    return {
+        "link_id": row.link_id,
+        "video_id": row.video_id,
+        "file_name": row.file_name,
+        "advertiser_id": row.advertiser_id,
+        "qianchuan_video_key": row.qianchuan_video_key,
+        "material_id": row.material_id,
+        "match_method": row.match_method,
+        "match_confidence": row.match_confidence,
+        "match_status": row.match_status,
+        "note": row.note,
+        "created_at": to_jsonable(row.created_at),
+        "updated_at": to_jsonable(row.updated_at),
+    }
+
+
+def qianchuan_learning_sample_to_dict(row: QianchuanVideoLearningSample) -> dict:
+    return {
+        "sample_id": row.sample_id,
+        "video_id": row.video_id,
+        "file_name": row.file_name,
+        "advertiser_id": row.advertiser_id,
+        "qianchuan_video_key": row.qianchuan_video_key,
+        "material_id": row.material_id,
+        "date_start": to_jsonable(row.date_start),
+        "date_end": to_jsonable(row.date_end),
+        "learning_role": row.learning_role,
+        "primary_assessment_label": row.primary_assessment_label,
+        "auxiliary_learning_labels": to_jsonable(row.auxiliary_learning_labels_json or []),
+        "operation_score": to_jsonable(row.operation_score),
+        "positive_baseline_score": to_jsonable(row.positive_baseline_score),
+        "improvement_gap_score": to_jsonable(row.improvement_gap_score),
+        "learning_priority_score": to_jsonable(row.learning_priority_score),
+        "avg_roas": to_jsonable(row.avg_roas),
+        "total_spend": to_jsonable(row.total_spend),
+        "total_pay_amount": to_jsonable(row.total_pay_amount),
+        "total_orders": row.total_orders,
+        "data_confidence": row.data_confidence,
+        "updated_at": to_jsonable(row.updated_at),
+    }
+
+
 def build_hot_videos_text(videos: list[dict], category: str | None) -> str:
     title = f"本地高潜视频数据 category={category or '全部'}"
     if not videos:
@@ -330,5 +428,306 @@ def list_scripts(limit: int = Query(default=10, ge=1, le=50)) -> dict:
             for script, product in rows
         ]
         return {"count": len(items), "items": items}
+    finally:
+        db.close()
+
+
+@app.get("/qianchuan/status")
+def qianchuan_status() -> dict:
+    db = open_db()
+    try:
+        matched_video_ids = select(QianchuanVideoLink.video_id).where(
+            QianchuanVideoLink.match_status == "matched"
+        ).distinct()
+        latest_stat_date = db.query(func.max(QianchuanVideoMetricDaily.stat_date)).scalar()
+        return {
+            "database": settings.DB_NAME,
+            "local_videos_total": db.query(Video).count(),
+            "qianchuan_materials_total": db.query(QianchuanMaterial).count(),
+            "matched_total": db.query(QianchuanVideoLink).filter(QianchuanVideoLink.match_status == "matched").count(),
+            "pending_total": db.query(QianchuanVideoLink).filter(QianchuanVideoLink.match_status == "pending").count(),
+            "local_unmatched_total": db.query(Video).filter(~Video.video_id.in_(matched_video_ids)).count(),
+            "metrics_total": db.query(QianchuanVideoMetricDaily).count(),
+            "performance_total": db.query(QianchuanVideoPerformance).count(),
+            "material_assessments_total": db.query(QianchuanMaterialAssessment).count(),
+            "learning_samples_total": db.query(QianchuanVideoLearningSample).count(),
+            "latest_stat_date": to_jsonable(latest_stat_date),
+        }
+    finally:
+        db.close()
+
+
+@app.get("/qianchuan/ranking")
+def qianchuan_ranking(
+    limit: int = Query(default=100, ge=1, le=500),
+    advertiser_id: str | None = Query(default=None),
+    start_date: date | None = Query(default=None, description="Only include this scoring window start date"),
+    end_date: date | None = Query(default=None, description="Only include this scoring window end date"),
+    source_dir: str | None = Query(default=None, description="Only include videos scanned from this source_dir"),
+    seen_after: datetime | None = Query(default=None, description="Only include videos seen at or after this timestamp"),
+) -> dict:
+    db = open_db()
+    try:
+        query = db.query(QianchuanVideoPerformance)
+        if advertiser_id:
+            query = query.filter(QianchuanVideoPerformance.advertiser_id == advertiser_id)
+        if start_date:
+            query = query.filter(QianchuanVideoPerformance.date_start == start_date)
+        if end_date:
+            query = query.filter(QianchuanVideoPerformance.date_end == end_date)
+        joined_video = False
+        if source_dir:
+            normalized_source_dir = str(Path(source_dir).expanduser().resolve())
+            query = query.join(Video, QianchuanVideoPerformance.video_id == Video.video_id)
+            query = query.filter(Video.source_dir == normalized_source_dir)
+            joined_video = True
+        if seen_after:
+            if not joined_video:
+                query = query.join(Video, QianchuanVideoPerformance.video_id == Video.video_id)
+            query = query.filter(Video.last_seen_at >= seen_after)
+        rows = (
+            query.order_by(
+                QianchuanVideoPerformance.operation_score.desc().nullslast(),
+                QianchuanVideoPerformance.sort_score.desc().nullslast(),
+                QianchuanVideoPerformance.total_spend.desc().nullslast(),
+                QianchuanVideoPerformance.total_conversions.desc().nullslast(),
+            )
+            .limit(limit)
+            .all()
+        )
+        scope_complete = bool(advertiser_id and start_date and end_date and source_dir)
+        warnings = []
+        if not scope_complete:
+            warnings.append(
+                "建议同时传 advertiser_id、start_date、end_date、source_dir，避免混入不同日期窗口或本地扫描批次。"
+            )
+        return {
+            "count": len(rows),
+            "scope_complete": scope_complete,
+            "warnings": warnings,
+            "filters": {
+                "advertiser_id": advertiser_id,
+                "start_date": to_jsonable(start_date),
+                "end_date": to_jsonable(end_date),
+                "source_dir": source_dir,
+                "seen_after": to_jsonable(seen_after),
+            },
+            "items": [
+                qianchuan_performance_to_dict(row, rank=index)
+                for index, row in enumerate(rows, start=1)
+            ],
+        }
+    finally:
+        db.close()
+
+
+@app.get("/qianchuan/ranking-scopes")
+def qianchuan_ranking_scopes(limit: int = Query(default=50, ge=1, le=200)) -> dict:
+    db = open_db()
+    try:
+        rows = (
+            db.query(
+                QianchuanVideoPerformance.advertiser_id,
+                QianchuanVideoPerformance.date_start,
+                QianchuanVideoPerformance.date_end,
+                Video.source_dir,
+                func.count(QianchuanVideoPerformance.performance_id),
+                func.max(QianchuanVideoPerformance.operation_score),
+                func.max(QianchuanVideoPerformance.updated_at),
+            )
+            .join(Video, QianchuanVideoPerformance.video_id == Video.video_id)
+            .group_by(
+                QianchuanVideoPerformance.advertiser_id,
+                QianchuanVideoPerformance.date_start,
+                QianchuanVideoPerformance.date_end,
+                Video.source_dir,
+            )
+            .order_by(
+                func.max(QianchuanVideoPerformance.updated_at).desc().nullslast(),
+                func.count(QianchuanVideoPerformance.performance_id).desc(),
+            )
+            .limit(limit)
+            .all()
+        )
+        return {
+            "count": len(rows),
+            "items": [
+                {
+                    "advertiser_id": advertiser_id,
+                    "start_date": to_jsonable(date_start),
+                    "end_date": to_jsonable(date_end),
+                    "source_dir": source_dir,
+                    "rows": row_count,
+                    "top_operation_score": to_jsonable(top_operation_score),
+                    "updated_at": to_jsonable(updated_at),
+                    "ranking_query": {
+                        "advertiser_id": advertiser_id,
+                        "start_date": to_jsonable(date_start),
+                        "end_date": to_jsonable(date_end),
+                        "source_dir": source_dir,
+                    },
+                }
+                for (
+                    advertiser_id,
+                    date_start,
+                    date_end,
+                    source_dir,
+                    row_count,
+                    top_operation_score,
+                    updated_at,
+                ) in rows
+            ],
+        }
+    finally:
+        db.close()
+
+
+@app.get("/qianchuan/pending-links")
+def qianchuan_pending_links(limit: int = Query(default=100, ge=1, le=500)) -> dict:
+    db = open_db()
+    try:
+        rows = (
+            db.query(QianchuanVideoLink)
+            .filter(QianchuanVideoLink.match_status == "pending")
+            .order_by(QianchuanVideoLink.match_confidence.desc(), QianchuanVideoLink.link_id)
+            .limit(limit)
+            .all()
+        )
+        return {"count": len(rows), "items": [qianchuan_link_to_dict(row) for row in rows]}
+    finally:
+        db.close()
+
+
+@app.get("/qianchuan/unmatched")
+def qianchuan_unmatched(limit: int = Query(default=100, ge=1, le=500)) -> dict:
+    db = open_db()
+    try:
+        matched_video_ids = select(QianchuanVideoLink.video_id).where(
+            QianchuanVideoLink.match_status == "matched"
+        ).distinct()
+        linked_keys = select(QianchuanVideoLink.qianchuan_video_key).where(
+            QianchuanVideoLink.match_status == "matched"
+        ).distinct()
+        videos = (
+            db.query(Video)
+            .filter(~Video.video_id.in_(matched_video_ids))
+            .order_by(Video.video_id)
+            .limit(limit)
+            .all()
+        )
+        materials = (
+            db.query(QianchuanMaterial)
+            .filter(~QianchuanMaterial.qianchuan_video_key.in_(linked_keys))
+            .order_by(QianchuanMaterial.material_row_id)
+            .limit(limit)
+            .all()
+        )
+        return {
+            "local_videos": [
+                {
+                    "video_id": video.video_id,
+                    "file_name": video.file_name,
+                    "normalized_name": video.normalized_name,
+                    "external_video_key_hint": video.external_video_key_hint,
+                }
+                for video in videos
+            ],
+            "qianchuan_materials": [
+                {
+                    "advertiser_id": material.advertiser_id,
+                    "qianchuan_video_key": material.qianchuan_video_key,
+                    "material_id": material.material_id,
+                    "material_name": material.material_name,
+                    "normalized_material_name": material.normalized_material_name,
+                }
+                for material in materials
+            ],
+        }
+    finally:
+        db.close()
+
+
+@app.get("/qianchuan/learning-samples")
+def qianchuan_learning_samples(
+    role: str | None = Query(default=None, pattern="^(positive|improvement_reference|auxiliary_selected)$"),
+    advertiser_id: str | None = Query(default=None),
+    limit: int = Query(default=100, ge=1, le=500),
+) -> dict:
+    db = open_db()
+    try:
+        query = db.query(QianchuanVideoLearningSample)
+        if role:
+            query = query.filter(QianchuanVideoLearningSample.learning_role == role)
+        if advertiser_id:
+            query = query.filter(QianchuanVideoLearningSample.advertiser_id == advertiser_id)
+        rows = (
+            query.order_by(
+                QianchuanVideoLearningSample.learning_priority_score.desc().nullslast(),
+                QianchuanVideoLearningSample.operation_score.desc().nullslast(),
+                QianchuanVideoLearningSample.sample_id,
+            )
+            .limit(limit)
+            .all()
+        )
+        return {"count": len(rows), "items": [qianchuan_learning_sample_to_dict(row) for row in rows]}
+    finally:
+        db.close()
+
+
+@app.get("/qianchuan/learning-contrast")
+def qianchuan_learning_contrast(
+    advertiser_id: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict:
+    db = open_db()
+    try:
+        base_query = db.query(QianchuanVideoLearningSample)
+        if advertiser_id:
+            base_query = base_query.filter(QianchuanVideoLearningSample.advertiser_id == advertiser_id)
+
+        positives = (
+            base_query.filter(QianchuanVideoLearningSample.learning_role == "positive")
+            .order_by(QianchuanVideoLearningSample.learning_priority_score.desc().nullslast())
+            .limit(limit)
+            .all()
+        )
+        improvements = (
+            base_query.filter(QianchuanVideoLearningSample.learning_role == "improvement_reference")
+            .order_by(
+                QianchuanVideoLearningSample.improvement_gap_score.desc().nullslast(),
+                QianchuanVideoLearningSample.learning_priority_score.desc().nullslast(),
+            )
+            .limit(limit)
+            .all()
+        )
+        auxiliary = (
+            base_query.filter(QianchuanVideoLearningSample.learning_role == "auxiliary_selected")
+            .order_by(QianchuanVideoLearningSample.learning_priority_score.desc().nullslast())
+            .limit(max(1, limit // 3))
+            .all()
+        )
+        return {
+            "positive_count": len(positives),
+            "improvement_reference_count": len(improvements),
+            "auxiliary_selected_count": len(auxiliary),
+            "positive": [qianchuan_learning_sample_to_dict(row) for row in positives],
+            "improvement_reference": [qianchuan_learning_sample_to_dict(row) for row in improvements],
+            "auxiliary_selected": [qianchuan_learning_sample_to_dict(row) for row in auxiliary],
+        }
+    finally:
+        db.close()
+
+
+@app.get("/video/{video_id}/qianchuan-performance")
+def video_qianchuan_performance(video_id: int) -> dict:
+    db = open_db()
+    try:
+        rows = (
+            db.query(QianchuanVideoPerformance)
+            .filter(QianchuanVideoPerformance.video_id == video_id)
+            .order_by(QianchuanVideoPerformance.sort_score.desc().nullslast())
+            .all()
+        )
+        return {"video_id": video_id, "count": len(rows), "items": [qianchuan_performance_to_dict(row) for row in rows]}
     finally:
         db.close()
