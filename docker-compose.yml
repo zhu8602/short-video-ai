@@ -6,10 +6,15 @@ x-app-env: &app-env
   DB_NAME: ${DB_NAME:-short_video_ai_dev}
   DB_USER: ${DB_USER:-postgres}
   DB_PASSWORD: ${DB_PASSWORD:-change-me}
+  SOURCE_DB_HOST: ${SOURCE_DB_HOST:-127.0.0.1}
+  SOURCE_DB_PORT: ${SOURCE_DB_PORT:-5432}
+  SOURCE_DB_NAME: ${SOURCE_DB_NAME:-short_video_analysis}
+  SOURCE_DB_USER: ${SOURCE_DB_USER:-postgres}
+  SOURCE_DB_PASSWORD: ${SOURCE_DB_PASSWORD:-change-me}
   OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
   MODEL_SCRIPT_GEN: ${MODEL_SCRIPT_GEN:-qwen3.6:latest}
   MODEL_VISION: ${MODEL_VISION:-qwen3-vl:32b-instruct-q4_K_M}
-  MODEL_EMBEDDING: ${MODEL_EMBEDDING:-qwen3-embedding:8b}
+  MODEL_EMBEDDING: ${MODEL_EMBEDDING:-bge-m3}
   WHISPER_MODEL: ${WHISPER_MODEL:-medium}
   LOCAL_VIDEO_INPUT_DIR: ${LOCAL_VIDEO_INPUT_DIR:-./data/input}
   NAS_MOUNT_PATH: ${NAS_MOUNT_PATH:-/data/input}
@@ -41,7 +46,7 @@ x-app-volumes: &app-volumes
 
 services:
   db:
-    image: postgres:16
+    image: pgvector/pgvector:pg16
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:-short_video_ai_dev}
@@ -90,6 +95,7 @@ services:
       - "host.docker.internal:host-gateway"
 
   open-webui:
+    # Use CPU-only image to avoid NVIDIA/CUDA dependencies
     image: ghcr.io/open-webui/open-webui:main
     profiles: ["ui"]
     restart: unless-stopped

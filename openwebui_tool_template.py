@@ -66,3 +66,18 @@ class Tools:
         response = requests.get(f"{API_BASE_URL}/video/{video_id}", timeout=30)
         response.raise_for_status()
         return json.dumps(response.json(), ensure_ascii=False, indent=2)
+
+    def find_similar_videos(self, query: str, top_k: int = 5) -> str:
+        """
+        搜索与描述相似的短视频。适用于：找相似爆款、参考卖点打法、
+        匹配口播风格、查找复刻策略。
+        query: 自然语言描述，如"健康早餐面包"或"妈妈视角亲切风格"
+        top_k: 返回条数，默认5
+        """
+        response = requests.get(
+            f"{API_BASE_URL}/similar-videos",
+            params={"q": query, "top_k": top_k},
+            timeout=30,
+        )
+        response.raise_for_status()
+        return response.text

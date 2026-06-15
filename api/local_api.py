@@ -32,6 +32,7 @@ from models.db import (
     VideoMultimodalAnalysis,
 )
 from scripts.run_pipeline import run_pipeline
+from services.embedding_service import find_similar_videos as svc_find_similar_videos
 
 
 app = FastAPI(
@@ -339,6 +340,25 @@ def build_hot_videos_text(videos: list[dict], category: str | None) -> str:
                 "",
             ]
         )
+    return "\n".join(lines).strip()
+
+
+def build_similar_videos_text(results: list[dict], query: str) -> str:
+    """将检索结果格式化为 LLM 友好的文本。"""
+    if not results:
+        return f"相似视频检索 query=\"{query}\" 共 0 条\n\n未找到匹配的视频。"
+
+    lines = [f"相似视频检索 query=\"{query}\" 共 {len(results)} 条", ""]
+    for i, row in enumerate(results, 1):
+        sim = row.get("similarity")
+        sim_str = f"{sim:.4f}" if sim is not None else "N/A"
+        lines.extend([
+            f"{i}. video_id={row['video_id']} | {row.get('product_name', 'N/A')} | similarity={sim_str} | hook={row.get('hook_quality', 'N/A')}",
+            f"   类目：{row.get('product_category', 'N/A')}",
+            f"   风格：{(row.get('tone_style') or 'N/A')[:100]}",
+            f"   文本预览：{(row.get('chunk_text') or '')[:150]}...",
+            "",
+        ])
     return "\n".join(lines).strip()
 
 
@@ -731,3 +751,35 @@ def video_qianchuan_performance(video_id: int) -> dict:
         return {"video_id": video_id, "count": len(rows), "items": [qianchuan_performance_to_dict(row) for row in rows]}
     finally:
         db.close()
+
+
+@app.get("/similar-videos")
+def similar_videos(
+    q: str = Query(..., description="自然语言查询，直接送 bge-m3 embed"),
+    top_k: int = Query(default=5, ge=1, le=50, description="返回条数"),
+    category: str | None = Query(default=None, description="按产品类目过滤"),
+    min_hook_quality: int | None = Query(default=None, ge=1, le=10, description="最低 hook 分"),
+    format: str = Query(default="text", pattern="^(text|json)$", description="返回格式"),
+) -> Any:
+    """语义检索相似视频 — 后端承载 embed + pgvector 检索，OpenWebUI 只做转发。"""
+    try:
+        results = svc_find_similar_videos(
+            query_text=q,
+            top_k=top_k,
+            category=category,
+            min_hook_quality=min_hook_quality,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    if format == "json":
+        # chunk_text 在 JSON 模式下截取前 200 字，减少传输量
+        for r in results:
+            if r.get("chunk_text"):
+                r["chunk_text"] = r["chunk_text"][:200]
+            # Decimal → float
+            if r.get("similarity") is not None:
+                r["similarity"] = float(r["similarity"])
+        return {"query": q, "count": len(results), "items": results}
+
+    return PlainTextResponse(build_similar_videos_text(results, q))

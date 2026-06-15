@@ -41,6 +41,18 @@ class Settings:
     DB_USER = _env("DB_USER", "postgres")
     DB_PASSWORD = _env("DB_PASSWORD", "123456")
 
+    # 源数据库（宿主机 PostgreSQL，用于跨库读取视频分析数据）
+    SOURCE_DB_HOST     = _env("SOURCE_DB_HOST", "127.0.0.1")
+    SOURCE_DB_PORT     = int(_env("SOURCE_DB_PORT", "5432"))
+    SOURCE_DB_NAME     = _env("SOURCE_DB_NAME", "short_video_analysis")
+    SOURCE_DB_USER     = _env("SOURCE_DB_USER", "postgres")
+    SOURCE_DB_PASSWORD = _env("SOURCE_DB_PASSWORD", "123456")
+
+    @property
+    def SOURCE_DATABASE_URL(self):
+        pwd = f":{self.SOURCE_DB_PASSWORD}" if self.SOURCE_DB_PASSWORD else ""
+        return f"postgresql://{self.SOURCE_DB_USER}{pwd}@{self.SOURCE_DB_HOST}:{self.SOURCE_DB_PORT}/{self.SOURCE_DB_NAME}"
+
     @property
     def DATABASE_URL(self):
         explicit_url = os.environ.get("DATABASE_URL")
@@ -52,7 +64,7 @@ class Settings:
     OLLAMA_HOST = _env("OLLAMA_HOST", "http://localhost:11434")
     MODEL_SCRIPT_GEN = _env("MODEL_SCRIPT_GEN", "qwen3.6:latest")
     MODEL_VISION = _env("MODEL_VISION", "qwen3-vl:32b-instruct-q4_K_M")
-    MODEL_EMBEDDING = _env("MODEL_EMBEDDING", "qwen3-embedding:8b")
+    MODEL_EMBEDDING = _env("MODEL_EMBEDDING", "bge-m3")
     WHISPER_MODEL = _env("WHISPER_MODEL", "medium")
 
     LOCAL_VIDEO_INPUT_DIR = _path_env(
