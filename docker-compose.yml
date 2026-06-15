@@ -1,14 +1,22 @@
+name: ${COMPOSE_PROJECT_NAME:-short-video-ai-dev}
+
 x-app-env: &app-env
   DB_HOST: ${DB_HOST:-db}
   DB_PORT: ${DB_PORT:-5432}
-  DB_NAME: ${DB_NAME:-short_video_analysis}
+  DB_NAME: ${DB_NAME:-short_video_ai_dev}
   DB_USER: ${DB_USER:-postgres}
   DB_PASSWORD: ${DB_PASSWORD:-change-me}
+  SOURCE_DB_HOST: ${SOURCE_DB_HOST:-127.0.0.1}
+  SOURCE_DB_PORT: ${SOURCE_DB_PORT:-5432}
+  SOURCE_DB_NAME: ${SOURCE_DB_NAME:-short_video_analysis}
+  SOURCE_DB_USER: ${SOURCE_DB_USER:-postgres}
+  SOURCE_DB_PASSWORD: ${SOURCE_DB_PASSWORD:-change-me}
   OLLAMA_HOST: ${OLLAMA_HOST:-http://host.docker.internal:11434}
   MODEL_SCRIPT_GEN: ${MODEL_SCRIPT_GEN:-qwen3.6:latest}
   MODEL_VISION: ${MODEL_VISION:-qwen3-vl:32b-instruct-q4_K_M}
   MODEL_EMBEDDING: ${MODEL_EMBEDDING:-bge-m3}
   WHISPER_MODEL: ${WHISPER_MODEL:-medium}
+  LOCAL_VIDEO_INPUT_DIR: ${LOCAL_VIDEO_INPUT_DIR:-./data/input}
   NAS_MOUNT_PATH: ${NAS_MOUNT_PATH:-/data/input}
   QIANCHUAN_INPUT_DIR: ${QIANCHUAN_INPUT_DIR:-/app/data/qianchuan}
   ANALYZED_VIDEO_DIR: ${ANALYZED_VIDEO_DIR:-/app/data/analyzed}
@@ -16,9 +24,22 @@ x-app-env: &app-env
   FFMPEG_BIN: ${FFMPEG_BIN:-/usr/bin/ffmpeg}
   FFPROBE_BIN: ${FFPROBE_BIN:-/usr/bin/ffprobe}
   WHISPER_CLI_BIN: ${WHISPER_CLI_BIN:-/usr/local/bin/whisper}
+  QIANCHUAN_API_BASE: ${QIANCHUAN_API_BASE:-https://api.oceanengine.com}
+  QIANCHUAN_ACCESS_TOKEN: ${QIANCHUAN_ACCESS_TOKEN:-}
+  QIANCHUAN_SHOP_ID: ${QIANCHUAN_SHOP_ID:-}
+  QIANCHUAN_ADVERTISER_IDS: ${QIANCHUAN_ADVERTISER_IDS:-}
+  QIANCHUAN_ACCOUNTS_ENDPOINT: ${QIANCHUAN_ACCOUNTS_ENDPOINT:-}
+  QIANCHUAN_SHOP_ADVERTISERS_ENDPOINT: ${QIANCHUAN_SHOP_ADVERTISERS_ENDPOINT:-}
+  QIANCHUAN_REPORT_CONFIG_ENDPOINT: ${QIANCHUAN_REPORT_CONFIG_ENDPOINT:-}
+  QIANCHUAN_MATERIALS_ENDPOINT: ${QIANCHUAN_MATERIALS_ENDPOINT:-}
+  QIANCHUAN_MATERIAL_ASSESSMENTS_ENDPOINT: ${QIANCHUAN_MATERIAL_ASSESSMENTS_ENDPOINT:-}
+  QIANCHUAN_REPORT_MATERIAL_ENDPOINT: ${QIANCHUAN_REPORT_MATERIAL_ENDPOINT:-}
+  QIANCHUAN_METRICS_ENDPOINT: ${QIANCHUAN_METRICS_ENDPOINT:-}
+  QIANCHUAN_REPORT_DATA_TOPIC: ${QIANCHUAN_REPORT_DATA_TOPIC:-SITE_PROMOTION_POST_DATA_VIDEO}
+  QIANCHUAN_ANCHOR_IDS: ${QIANCHUAN_ANCHOR_IDS:-}
 
 x-app-volumes: &app-volumes
-  - ./data/input:/data/input
+  - ${LOCAL_VIDEO_INPUT_DIR:-./data/input}:/data/input
   - ./data/qianchuan:/app/data/qianchuan
   - analyzed-data:/app/data/analyzed
   - app-logs:/app/logs
@@ -26,18 +47,17 @@ x-app-volumes: &app-volumes
 services:
   db:
     image: pgvector/pgvector:pg16
-    container_name: ${COMPOSE_PROJECT_NAME:-short-video-ai}-db
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${DB_NAME:-short_video_analysis}
+      POSTGRES_DB: ${DB_NAME:-short_video_ai_dev}
       POSTGRES_USER: ${DB_USER:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-change-me}
     ports:
-      - "${POSTGRES_HOST_PORT:-5432}:5432"
+      - "${POSTGRES_HOST_PORT:-15432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-short_video_analysis}"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-short_video_ai_dev}"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -45,7 +65,6 @@ services:
   api:
     build: .
     image: short-video-ai:local
-    container_name: ${COMPOSE_PROJECT_NAME:-short-video-ai}-api
     restart: unless-stopped
     environment:
       <<: *app-env
@@ -78,7 +97,6 @@ services:
   open-webui:
     # Use CPU-only image to avoid NVIDIA/CUDA dependencies
     image: ghcr.io/open-webui/open-webui:main
-    container_name: ${COMPOSE_PROJECT_NAME:-short-video-ai}-webui
     profiles: ["ui"]
     restart: unless-stopped
     ports:
@@ -94,7 +112,6 @@ services:
 
   metabase:
     image: metabase/metabase:latest
-    container_name: ${COMPOSE_PROJECT_NAME:-short-video-ai}-metabase
     profiles: ["ui"]
     restart: unless-stopped
     ports:

@@ -37,7 +37,7 @@ class Settings:
 
     DB_HOST = _env("DB_HOST", "localhost")
     DB_PORT = int(_env("DB_PORT", "5432"))
-    DB_NAME = _env("DB_NAME", "short_video_analysis")
+    DB_NAME = _env("DB_NAME", "short_video_ai_dev")
     DB_USER = _env("DB_USER", "postgres")
     DB_PASSWORD = _env("DB_PASSWORD", "123456")
 
@@ -67,6 +67,10 @@ class Settings:
     MODEL_EMBEDDING = _env("MODEL_EMBEDDING", "bge-m3")
     WHISPER_MODEL = _env("WHISPER_MODEL", "medium")
 
+    LOCAL_VIDEO_INPUT_DIR = _path_env(
+        "LOCAL_VIDEO_INPUT_DIR",
+        os.path.join(PROJECT_ROOT, "data", "input"),
+    )
     NAS_MOUNT_PATH = _path_env("NAS_MOUNT_PATH", "~/Desktop/sc/")
     QIANCHUAN_INPUT_DIR = _path_env(
         "QIANCHUAN_INPUT_DIR",
@@ -84,6 +88,38 @@ class Settings:
 
     OPEN_WEBUI_URL = _env("OPEN_WEBUI_URL", "http://localhost:3000")
     METABASE_URL = _env("METABASE_URL", "http://localhost:3001")
+
+    QIANCHUAN_API_BASE = _env("QIANCHUAN_API_BASE", "https://api.oceanengine.com")
+    QIANCHUAN_ACCESS_TOKEN = _env("QIANCHUAN_ACCESS_TOKEN", "")
+    QIANCHUAN_SHOP_ID = _env("QIANCHUAN_SHOP_ID", "")
+    QIANCHUAN_ADVERTISER_IDS = _env("QIANCHUAN_ADVERTISER_IDS", "")
+    QIANCHUAN_ACCOUNTS_ENDPOINT = _env("QIANCHUAN_ACCOUNTS_ENDPOINT", "/open_api/oauth2/advertiser/get/")
+    QIANCHUAN_SHOP_ADVERTISERS_ENDPOINT = _env(
+        "QIANCHUAN_SHOP_ADVERTISERS_ENDPOINT",
+        "/open_api/v1.0/qianchuan/shop/advertiser/list/",
+    )
+    QIANCHUAN_REPORT_CONFIG_ENDPOINT = _env(
+        "QIANCHUAN_REPORT_CONFIG_ENDPOINT",
+        "/open_api/v1.0/qianchuan/report/uni_promotion/config/get/",
+    )
+    QIANCHUAN_MATERIALS_ENDPOINT = _env(
+        "QIANCHUAN_MATERIALS_ENDPOINT",
+        "/open_api/v1.0/qianchuan/material/get/",
+    )
+    QIANCHUAN_MATERIAL_ASSESSMENTS_ENDPOINT = _env(
+        "QIANCHUAN_MATERIAL_ASSESSMENTS_ENDPOINT",
+        "/open_api/2/file/material_attributes/list/",
+    )
+    QIANCHUAN_REPORT_MATERIAL_ENDPOINT = _env(
+        "QIANCHUAN_REPORT_MATERIAL_ENDPOINT",
+        "/open_api/v1.0/qianchuan/report/material/get/",
+    )
+    QIANCHUAN_METRICS_ENDPOINT = _env(
+        "QIANCHUAN_METRICS_ENDPOINT",
+        "/open_api/v1.0/qianchuan/report/uni_promotion/data/get/",
+    )
+    QIANCHUAN_REPORT_DATA_TOPIC = _env("QIANCHUAN_REPORT_DATA_TOPIC", "SITE_PROMOTION_POST_DATA_VIDEO")
+    QIANCHUAN_ANCHOR_IDS = _env("QIANCHUAN_ANCHOR_IDS", "")
 
 
 settings = Settings()

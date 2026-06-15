@@ -60,6 +60,7 @@ git push -u origin feature/example
 - 推荐 Squash merge，保持主线提交清晰。
 - 合并前至少通过 `docker compose config`。
 - 镜像构建或依赖变更时，需要通过 `docker compose build api worker`。
+- 涉及数据库结构、测试数据或环境隔离时，遵守 `docs/DATABASES.md` 的分库规则。
 
 ## 不进入仓库的内容
 
