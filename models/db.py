@@ -1,6 +1,7 @@
 import datetime
-from sqlalchemy import create_engine, Column, Integer, String, Float, Boolean, Text, DateTime, BigInteger, Numeric, ForeignKey, ARRAY, JSON, text
+from sqlalchemy import create_engine, Column, Integer, String, Float, Boolean, Text, DateTime, BigInteger, Numeric, ForeignKey, ARRAY, JSON, UniqueConstraint, text
 from sqlalchemy.orm import declarative_base, sessionmaker, relationship
+from pgvector.sqlalchemy import Vector
 from config.settings import settings
 
 Base = declarative_base()
@@ -16,21 +17,47 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
 def init_db():
-    Base.metadata.create_all(bind=engine)
     ensure_schema_updates()
     print("Tables created successfully.")
 
 
 def ensure_schema_updates():
     """Apply idempotent schema updates not covered by create_all()."""
+
+    if engine.dialect.name == "postgresql":
+        # 1. 先确保 pgvector 扩展存在（Vector 列依赖它）
+        with engine.begin() as conn:
+            conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+
+        # 2. 检测并清理旧表（embedding_cache → rag_chunks）
+        with engine.begin() as conn:
+            # 2a. 清理旧版 embedding_cache
+            ec_exists = conn.execute(text(
+                "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name='embedding_cache')"
+            )).scalar()
+            if ec_exists:
+                conn.execute(text("DROP TABLE IF EXISTS embedding_cache CASCADE"))
+                print("[schema] 旧版 embedding_cache 已 DROP，迁移到 rag_chunks")
+
+            # 2b. 检测 rag_chunks 是否缺少 chunk_type 列（早期版本迁移）
+            rc_exists = conn.execute(text(
+                "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name='rag_chunks')"
+            )).scalar()
+            if rc_exists:
+                has_chunk_type = conn.execute(text(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_name='rag_chunks' AND column_name='chunk_type'"
+                )).fetchone()
+                if not has_chunk_type:
+                    conn.execute(text("DROP TABLE IF EXISTS rag_chunks CASCADE"))
+                    print("[schema] 旧版 rag_chunks（缺少 chunk_type）已 DROP")
+
+            # 2c. video_transcripts 兼容列
+            conn.execute(text("ALTER TABLE video_transcripts ADD COLUMN IF NOT EXISTS normalized_text TEXT"))
+            conn.execute(text("ALTER TABLE video_transcripts ADD COLUMN IF NOT EXISTS normalization_json JSON"))
+
+    # 3. create_all 创建所有表（pgvector 扩展已就绪，Vector 列可正常创建）
     Base.metadata.create_all(bind=engine)
-
-    if engine.dialect.name != "postgresql":
-        return
-
-    with engine.begin() as conn:
-        conn.execute(text("ALTER TABLE video_transcripts ADD COLUMN IF NOT EXISTS normalized_text TEXT"))
-        conn.execute(text("ALTER TABLE video_transcripts ADD COLUMN IF NOT EXISTS normalization_json JSON"))
 
 
 class Video(Base):
@@ -194,16 +221,47 @@ class GeneratedScript(Base):
     product = relationship("ProductInfo", back_populates="scripts")
     def __repr__(self): return f"<GS {self.script_id}>"
 
-class EmbeddingCache(Base):
-    __tablename__ = "embedding_cache"
-    cache_id = Column(Integer, primary_key=True, autoincrement=True)
-    source_table = Column(String(50), nullable=False)
-    source_id = Column(Integer, nullable=False)
-    embedding_text = Column(Text, nullable=False)
-    embedding_vector = Column(JSON, nullable=True)
-    def __repr__(self): return f"<EC {self.source_table}:{self.source_id}>"
+class RagChunk(Base):
+    __tablename__ = "rag_chunks"
+
+    chunk_id         = Column(Integer, primary_key=True, autoincrement=True)
+
+    # --- 归属与类型 ---
+    video_id         = Column(Integer,     nullable=False)   # 关联原视频
+    chunk_type       = Column(String(30),  nullable=False)   # v1: 'video_profile'
+
+    # --- 来源溯源 ---
+    source_table     = Column(String(50),  nullable=False)   # 'video_multimodal_analysis'
+    source_id        = Column(Integer,     nullable=False)   # analysis_id
+    source_db        = Column(String(100), nullable=False)   # 'short_video_analysis'
+
+    # --- embedding 元数据 ---
+    model_name       = Column(String(100), nullable=False)   # 'bge-m3'
+    embedding_dim    = Column(Integer,     nullable=True)    # 动态写入（1024）
+
+    # --- 文本与向量 ---
+    chunk_text       = Column(Text,        nullable=False)   # 生成向量的原始文本
+    embedding_vector = Column(Vector(1024), nullable=True)   # pgvector（bge-m3 输出 1024 维）
+
+    # --- 结构化字段冗余（粗召回直接携带，为 rerank 预留）---
+    product_name     = Column(String(200), nullable=True)
+    product_category = Column(String(200), nullable=True)
+    tone_style       = Column(Text,        nullable=True)
+    hook_quality     = Column(Integer,     nullable=True)
+
+    # --- 时间戳 ---
+    created_at       = Column(DateTime, default=datetime.datetime.utcnow)
+    updated_at       = Column(DateTime, default=datetime.datetime.utcnow,
+                              onupdate=datetime.datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("video_id", "chunk_type", "model_name",
+                         name="uq_rag_chunk_key"),
+    )
+
+    def __repr__(self): return f"<RC {self.video_id}:{self.chunk_type}>"
 
 __all__ = ["Base", "engine", "SessionLocal", "ensure_schema_updates", "Video", "VideoContent",
            "VideoScene", "VideoFrame", "VideoOCRResult", "VideoTranscript",
            "VideoMultimodalAnalysis", "QianchuanData", "ProductInfo",
-           "GeneratedScript", "EmbeddingCache"]
+           "GeneratedScript", "RagChunk"]

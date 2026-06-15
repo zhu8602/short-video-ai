@@ -15,7 +15,7 @@ def print_table_info():
         VideoMultimodalAnalysis,
         ProductInfo as PI,
         GeneratedScript,
-        EmbeddingCache,
+        RagChunk,
     )
     for cls in [
         Video,
@@ -27,7 +27,7 @@ def print_table_info():
         VideoMultimodalAnalysis,
         PI,
         GeneratedScript,
-        EmbeddingCache,
+        RagChunk,
     ]:
         print(f"--- {cls.__name__} ---")
         for col_name, col in cls.__table__.columns.items():

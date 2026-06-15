@@ -107,7 +107,12 @@ class OllamaService:
             timeout=60,
         )
         resp.raise_for_status()
-        return resp.json().get("embedding", [])
+        data = resp.json()
+        # Ollama /api/embed 返回 embeddings: [[...]] 二维数组
+        embeddings = data.get("embeddings", [])
+        if embeddings and len(embeddings) > 0:
+            return embeddings[0]
+        return data.get("embedding", [])
 
     def embed_batch(self, texts):
         """批量文本嵌入"""

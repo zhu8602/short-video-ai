@@ -21,7 +21,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
+# Install CPU-only paddlepaddle first to avoid pulling NVIDIA/CUDA packages
 RUN python -m pip install --upgrade pip setuptools wheel \
+    && pip install paddlepaddle==2.6.2 -f https://www.paddlepaddle.org.cn/whl/linux/mkl/avx/stable.html \
     && pip install -r requirements.txt
 
 COPY . .
